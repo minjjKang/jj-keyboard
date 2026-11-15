@@ -569,10 +569,12 @@ class KeyboardViewTest {
         val context = RuntimeEnvironment.getApplication()
         val controller = KeyboardController({ null }, {}, {}, {}, {})
         val keyboard = KeyboardView(context, controller)
-        val settings = KeyboardSettings(narrowSplit = true, wideSplit = true, portraitSplitGap = 200, landscapeSplitGap = 320)
-        for ((orientation, request) in listOf("port" to 200, "land" to 320)) {
+        val settings = KeyboardSettings(narrowSplit = true, wideSplit = true, portraitSplitGap = 200, landscapeSplitGap = 640)
+        val widths = listOf(480, 600, 1000, 1400)
+        val expectedGaps = mapOf("port" to listOf(157, 197, 200, 200), "land" to listOf(236, 296, 496, 640))
+        for ((orientation, gaps) in expectedGaps) {
             RuntimeEnvironment.setQualifiers("+$orientation")
-            for (width in listOf(480, 600, 1000)) {
+            for ((width, gap) in widths.zip(gaps)) {
                 keyboard.bind(EditorProfile(), settings)
                 keyboard.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.AT_MOST))
@@ -580,7 +582,8 @@ class KeyboardViewTest {
                 val keys = buttons(keyboard)
                 assertEquals(2, keys.count { it.id == R.id.key_space })
                 val row = keys.first { it.id == R.id.key_t }.parent.parent as ViewGroup
-                assertEquals(minOf(request, (width - 8) / 3), row.getChildAt(1).width)
+                assertEquals(gap, row.getChildAt(1).width)
+                assertEquals(gap.toFloat(), checkNotNull(keyboard.learningLayout).splitGap, 0f)
                 assertTrue(keys.all { it.width > 0 })
             }
         }

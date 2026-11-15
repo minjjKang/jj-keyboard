@@ -2781,13 +2781,13 @@ class RealImeTest {
             val row = keyboard.findViewById<View>(R.id.key_q).parent.parent as android.view.ViewGroup
             row.getChildAt(1).width
         }
-        fun increaseGap(title: String) {
+        fun increaseGap(title: String, previousMaximum: Int) {
             val originalGap = gapWidth()
             val gap = screenBounds(layout.window.decorView) { it.contentDescription == title }
             device.click(gap.right - dp(8), gap.centerY())
-            await("Split gap increases beyond the previous maximum") { gapWidth() > maxOf(originalGap, dp(160)) }
+            await("Split gap increases beyond ${previousMaximum}dp") { gapWidth() > maxOf(originalGap, dp(previousMaximum)) }
         }
-        increaseGap("세로 분할 자판 간격")
+        increaseGap("세로 분할 자판 간격", 160)
         assertEquals(56, runBlocking { repository.settings.first().portraitSplitGap })
         screenshot("settings-split-gap-preview")
         device.wait(Until.findObject(By.res(packageName, "resize_done")), 3000).click()
@@ -2814,11 +2814,11 @@ class RealImeTest {
         val portraitGap = runBlocking { repository.settings.first().portraitSplitGap }
         layout = openSizePreview()
         toggleSplitPreview()
-        increaseGap("가로 분할 자판 간격")
+        increaseGap("가로 분할 자판 간격", 320)
         screenshot("settings-landscape-split-gap-preview")
         device.wait(Until.findObject(By.res(packageName, "resize_done")), 3000).click()
         await("Landscape split gap persists independently") { runBlocking { repository.settings.first().let {
-            it.landscapeSplitGap > 160 && it.portraitSplitGap == portraitGap
+            it.landscapeSplitGap > 320 && it.portraitSplitGap == portraitGap
         } } }
         closeSizeSettings()
         native()

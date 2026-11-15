@@ -98,6 +98,12 @@ class KeyboardView(context: Context, private val controller: KeyboardController)
         return (availableWidth * percent / 100).coerceAtLeast(dp(280)).coerceAtMost(availableWidth)
     }
     private val contentWidth get() = (keyboardWidth - paddingLeft - paddingRight).coerceAtLeast(0)
+    private val splitGapPx: Int get() {
+        if (!splitActive) return 0
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val widthLimit = contentWidth / if (landscape) 2 else 3
+        return min(dp(settings.splitGapFor(landscape)), widthLimit)
+    }
     init {
         orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_LTR
         setBackgroundColor(surfaceColor); setPadding(dp(4), dp(3), dp(4), dp(4))
@@ -138,7 +144,7 @@ class KeyboardView(context: Context, private val controller: KeyboardController)
         splitActive = settings.splitFor(wide, landscape) && widthDp >= 480
         extendedActive = settings.extendedLayout && widthDp >= 840 && profile.layout == InputLayout.TEXT
         val newRows = KeyboardLayouts.rows(controller, profile, enterLabel(), splitActive, extendedActive, settings.numberRow, settings)
-        val gap = if (splitActive) min(dp(settings.splitGapFor(landscape)), contentWidth / 3) else 0
+        val gap = splitGapPx
         val scale = (if (landscape) settings.landscapeHeightPercent else settings.portraitHeightPercent) / 100f
         val requestedHeight = (if (config.screenWidthDp >= 600) settings.wideHeight else settings.narrowHeight) * scale
         val maxHeight = (resources.configuration.screenHeightDp * (if (landscape) 0.40f else 0.42f) * scale - if (settings.toolbar) 44 else 0) / newRows.size
@@ -548,7 +554,7 @@ class KeyboardView(context: Context, private val controller: KeyboardController)
             val rowTops = keys.map { it.bounds.top }.distinct().sorted()
             val descriptor = LayoutDescriptor(legacySpatialProfile(), width / density, height / density,
                 screen[0] / density, screen[1] / density, dp(settings.horizontalKeyGap) / density, dp(settings.verticalKeyGap) / density,
-                if (splitActive) min(settings.splitGapFor(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE).toFloat(), contentWidth / density / 3) else 0f,
+                splitGapPx / density,
                 letters.map { key -> val area = checkNotNull(key.area)
                     LayoutKey(area.key, area.left / density, area.top / density, area.right / density, area.bottom / density,
                         rowTops.indexOf(area.top), if (key.half == 0) 0 else 1)

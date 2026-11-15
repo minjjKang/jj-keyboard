@@ -15,7 +15,8 @@ import org.json.JSONObject
 private val Context.keyboardDataStore by preferencesDataStore(name = "keyboard_settings")
 
 internal const val MIN_SPLIT_GAP_DP = 24
-internal const val MAX_SPLIT_GAP_DP = 320
+internal const val MAX_PORTRAIT_SPLIT_GAP_DP = 320
+internal const val MAX_LANDSCAPE_SPLIT_GAP_DP = 640
 internal const val MIN_NUMBER_ROW_HEIGHT_PERCENT = 70
 internal const val MAX_NUMBER_ROW_HEIGHT_PERCENT = 130
 internal const val MIN_KEY_GAP_DP = 0
@@ -100,8 +101,10 @@ class SettingsRepository(context: Context) {
             (it[PORTRAIT_WIDTH] ?: 100).coerceIn(60, 100), (it[LANDSCAPE_WIDTH] ?: 100).coerceIn(60, 100),
             it[TOUCH_CORRECTION] ?: false, it[TOUCH_LEARNING] ?: false,
             it[CONTEXTUAL_TOUCH] ?: false, it[WORD_SUGGESTIONS] ?: false,
-            portraitSplitGap = (it[PORTRAIT_SPLIT_GAP] ?: legacySplitGap).coerceIn(MIN_SPLIT_GAP_DP, MAX_SPLIT_GAP_DP),
-            landscapeSplitGap = (it[LANDSCAPE_SPLIT_GAP] ?: legacySplitGap).coerceIn(MIN_SPLIT_GAP_DP, MAX_SPLIT_GAP_DP),
+            portraitSplitGap = (it[PORTRAIT_SPLIT_GAP] ?: legacySplitGap)
+                .coerceIn(MIN_SPLIT_GAP_DP, MAX_PORTRAIT_SPLIT_GAP_DP),
+            landscapeSplitGap = (it[LANDSCAPE_SPLIT_GAP] ?: legacySplitGap)
+                .coerceIn(MIN_SPLIT_GAP_DP, MAX_LANDSCAPE_SPLIT_GAP_DP),
             numberRowHeightPercent = (it[NUMBER_ROW_HEIGHT] ?: 100)
                 .coerceIn(MIN_NUMBER_ROW_HEIGHT_PERCENT, MAX_NUMBER_ROW_HEIGHT_PERCENT),
             vibrationStrength = (it[VIBRATION_STRENGTH] ?: 50).coerceIn(0, 100),

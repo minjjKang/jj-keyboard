@@ -222,10 +222,11 @@ class LayoutSettingsActivity : Activity() {
             split.isChecked = showingSplit && split.isEnabled
         }
         val gapTitle = if (landscape) R.string.landscape_split_gap else R.string.portrait_split_gap
+        val maxGap = if (landscape) MAX_LANDSCAPE_SPLIT_GAP_DP else MAX_PORTRAIT_SPLIT_GAP_DP
         val updateGap: (Int) -> Unit = { gap ->
             updateSizing(if (landscape) draft.copy(landscapeSplitGap = gap) else draft.copy(portraitSplitGap = gap))
         }
-        slider(card, gapTitle, MIN_SPLIT_GAP_DP, MAX_SPLIT_GAP_DP, 4, { draft.splitGapFor(landscape) },
+        slider(card, gapTitle, MIN_SPLIT_GAP_DP, maxGap, 4, { draft.splitGapFor(landscape) },
             enabled = { !saving && showingSplit && previewWidthDp >= 480 }, live = updateGap, commit = updateGap)
     }
 
