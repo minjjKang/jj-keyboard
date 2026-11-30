@@ -1,10 +1,13 @@
 package io.github.minjj.keyboard.ime
 
 import android.icu.text.BreakIterator
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.ExtractedTextRequest
 import android.os.Build
 import android.os.SystemClock
+import io.github.minjj.keyboard.hangul.Dubeolsik
 import io.github.minjj.keyboard.hangul.HangulComposer
 import io.github.minjj.keyboard.correction.TouchObservation
 import io.github.minjj.keyboard.correction.TouchTraining
@@ -148,6 +151,7 @@ class EditorSession(
     }
 
     fun jamo(char: Char): Boolean {
+        if (profile.rawKeyTarget) return Dubeolsik.keysForJamo(char)?.let(::rawKeys) ?: text(char.toString())
         wordUndo = null
         discardDeleteUndo()
         if (!active) return false
@@ -167,6 +171,9 @@ class EditorSession(
         discardDeleteUndo()
         clearSpaceSequence()
         if (!active || !finishComposition()) return false
+        if (profile.rawKeyTarget && text.length == 1) {
+            sendCharKey(text[0])?.let { return it }
+        }
         mutate(if (expectedCursor < 0) -1 else expectedCursor + text.length) { connection.commitText(text, 1) }
         return active
     }
@@ -192,6 +199,10 @@ class EditorSession(
             }
             return
         }
+        if (profile.rawKeyTarget) {
+            sendKey(KeyEvent.KEYCODE_DEL)
+            return
+        }
         val selected = connection.getSelectedText(0)
         if (!selected.isNullOrEmpty()) {
             // Track the next location from the editor callback rather than guessing selection direction.
@@ -215,6 +226,10 @@ class EditorSession(
               contextLanguage: Boolean? = null) {
         if (!touchBoundary) discardTouchTraining()
         if (!active) return
+        if (profile.rawKeyTarget) {
+            if (finishComposition()) sendKey(KeyEvent.KEYCODE_SPACE)
+            return
+        }
         val allowed = periodShortcut && !profile.password && !profile.email && !profile.uri && profile.layout == InputLayout.TEXT
         if (allowed && lastSpaceTime >= 0 && now - lastSpaceTime in 0..500 && expectedCursor == lastSpaceCursor) {
             val before = connection.getTextBeforeCursor(4, 0)?.toString().orEmpty()
@@ -238,6 +253,10 @@ class EditorSession(
         discardDeleteUndo()
         clearSpaceSequence()
         if (!active || !finishComposition()) return
+        if (profile.rawKeyTarget) {
+            sendKey(KeyEvent.KEYCODE_FORWARD_DEL)
+            return
+        }
         if (!connection.getSelectedText(0).isNullOrEmpty()) { backspace(); return }
         val after = connection.getTextAfterCursor(4096, 0)?.toString().orEmpty()
         val count = GraphemeDeletion.nextLength(after)
@@ -249,6 +268,12 @@ class EditorSession(
         discardDeleteUndo()
         clearSpaceSequence()
         if (!active || !finishComposition()) return
+        if (profile.rawKeyTarget) {
+            val keyCode = if (direction < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+            val meta = if (extendSelection) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+            sendKey(keyCode, meta)
+            return
+        }
         val reported = selectionRange() ?: return
         // SurroundingText can normalize a backwards selection. Keep our anchor while its bounds match.
         val range = cursorSelection?.takeIf {
@@ -290,7 +315,7 @@ class EditorSession(
 
     /** Only gesture deletions in this connection can be undone. Never retain password text. */
     fun slideDelete(steps: Int, byWord: Boolean = false): Int {
-        if (steps == 0 || !active || profile.password || !finishComposition()) return 0
+        if (steps == 0 || !active || profile.password || profile.rawKeyTarget || !finishComposition()) return 0
         val range = selectionRange() ?: return 0
         if (steps < 0) {
             val selected = connection.getSelectedText(0)?.toString().orEmpty()
@@ -355,10 +380,33 @@ class EditorSession(
     fun enter() {
         discardDeleteUndo()
         if (!active || !finishComposition()) return
+        if (profile.rawKeyTarget) {
+            sendKey(KeyEvent.KEYCODE_ENTER)
+            return
+        }
         val action = profile.customActionId ?: profile.action
         if (profile.customActionId != null || action !in setOf(0, 1)) {
             if (!connection.performEditorAction(action)) invalidate()
         } else text("\n")
+    }
+
+    fun toggleLanguage(): Boolean {
+        discardDeleteUndo()
+        clearSpaceSequence()
+        if (!active || !finishComposition()) return false
+        if (!profile.rawKeyTarget) return true
+        return sendKey(KeyEvent.KEYCODE_ALT_RIGHT, KeyEvent.META_ALT_ON or KeyEvent.META_ALT_RIGHT_ON)
+    }
+
+    fun rawKeys(keys: String): Boolean {
+        discardDeleteUndo()
+        clearSpaceSequence()
+        if (!active || !finishComposition()) return false
+        for (c in keys) {
+            val sent = sendCharKey(c) ?: return text(c.toString())
+            if (!sent) return false
+        }
+        return active
     }
 
     fun capsRequested(): Boolean = active && profile.capsMode != 0 && connection.getCursorCapsMode(profile.capsMode) != 0
@@ -367,7 +415,9 @@ class EditorSession(
         if (!active) return false
         wordUndo = null
         clearSpaceSequence()
+        val wasComposing = composer.isComposing
         composer.reset()
+        if (profile.rawKeyTarget && !wasComposing) return true
         return connection.finishComposingText().also { if (!it) invalidate() }
     }
 
@@ -423,6 +473,42 @@ class EditorSession(
         trackCursor(cursor)
         connection.beginBatchEdit()
         try { if (!action()) invalidate() } finally { connection.endBatchEdit() }
+    }
+
+    private fun dispatchKey(event: KeyEvent): Boolean =
+        connection.sendKeyEvent(event).also { if (!it) invalidate() }
+
+    private fun sendKey(keyCode: Int, metaState: Int = 0): Boolean {
+        if (!active) return false
+        val now = SystemClock.uptimeMillis()
+        if (metaState and KeyEvent.META_SHIFT_ON != 0) {
+            val shiftMeta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+            return dispatchKey(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0, shiftMeta,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, RAW_KEY_FLAGS)) &&
+                dispatchKey(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, RAW_KEY_FLAGS)) &&
+                dispatchKey(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, RAW_KEY_FLAGS)) &&
+                dispatchKey(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0, 0,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, RAW_KEY_FLAGS))
+        }
+        return dispatchKey(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState,
+            KeyCharacterMap.VIRTUAL_KEYBOARD, 0, RAW_KEY_FLAGS)) &&
+            dispatchKey(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, 0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, RAW_KEY_FLAGS))
+    }
+
+    private fun sendCharKey(char: Char): Boolean? {
+        val events = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(charArrayOf(char))
+        if (events == null || events.isEmpty() || events.any { it.keyCode == KeyEvent.KEYCODE_UNKNOWN }) return null
+        for (event in events) {
+            if (!dispatchKey(KeyEvent.changeFlags(event, event.flags or RAW_KEY_FLAGS))) return false
+        }
+        return true
+    }
+
+    private companion object {
+        const val RAW_KEY_FLAGS = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
     }
 }
 

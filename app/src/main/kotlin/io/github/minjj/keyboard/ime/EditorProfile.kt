@@ -19,6 +19,7 @@ data class EditorProfile(
     val privateLearning: Boolean = false,
     val suggestionsDisabled: Boolean = false,
     val standardText: Boolean = true,
+    val rawKeyTarget: Boolean = false,
 ) {
     val allowsSpatialModel get() = standardText && layout == InputLayout.TEXT && !password && !privateLearning
     val allowsSpatialLearning get() = allowsSpatialModel && !email && !uri && !suggestionsDisabled
@@ -30,10 +31,11 @@ data class EditorProfile(
             val kind = type and InputType.TYPE_MASK_CLASS
             val variation = type and InputType.TYPE_MASK_VARIATION
             val text = kind == InputType.TYPE_CLASS_TEXT
+            val rawKeyTarget = kind == InputType.TYPE_NULL
             val password = (text && variation in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
                 InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
                 (kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-            val noEnterAction = info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
+            val noEnterAction = rawKeyTarget || info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
             val action = if (noEnterAction) EditorInfo.IME_ACTION_NONE else info.imeOptions and EditorInfo.IME_MASK_ACTION
             return EditorProfile(
                 layout = when (kind) {
@@ -55,6 +57,7 @@ data class EditorProfile(
                 privateLearning = info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0,
                 suggestionsDisabled = type and (InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE) != 0,
                 standardText = text,
+                rawKeyTarget = rawKeyTarget,
             )
         }
     }

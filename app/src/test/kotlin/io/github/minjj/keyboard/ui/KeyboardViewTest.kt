@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Insets
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.media.AudioManager
@@ -15,6 +16,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.FrameLayout
 import io.github.minjj.keyboard.R
@@ -39,6 +41,41 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-mdpi")
 class KeyboardViewTest {
+    @Test fun `IME keeps the last row above navigation during visibility changes`() {
+        val nav = WindowInsets.Type.navigationBars()
+        for ((qualifiers, width) in listOf("w411dp-h891dp-port-mdpi" to 411, "w960dp-h600dp-land-mdpi" to 960)) {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            val context = RuntimeEnvironment.getApplication()
+            val keyboard = KeyboardView(context, KeyboardController({ null }, {}, {}, {}, {}))
+            val frame = KeyboardFrame(context).apply {
+                addView(keyboard, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            }
+            keyboard.bind(EditorProfile(), KeyboardSettings(landscapeMode = 1))
+            fun gapBelowLastRow(insets: WindowInsets): Int {
+                frame.dispatchApplyWindowInsets(insets)
+                frame.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.AT_MOST))
+                frame.layout(0, 0, frame.measuredWidth, frame.measuredHeight)
+                val lastRow = keyboard.getChildAt(keyboard.childCount - 1)
+                return frame.height - keyboard.top - lastRow.bottom
+            }
+            val hidden = WindowInsets.Builder()
+                .setInsets(nav, Insets.NONE)
+                .setInsetsIgnoringVisibility(nav, Insets.of(0, 0, 0, 30))
+                .setVisible(nav, false)
+                .build()
+            val visible = WindowInsets.Builder(hidden)
+                .setInsets(nav, Insets.of(0, 0, 0, 30))
+                .setVisible(nav, true)
+                .build()
+
+            assertEquals(34, gapBelowLastRow(hidden))
+            assertEquals(34, gapBelowLastRow(visible))
+            assertEquals(34, gapBelowLastRow(hidden))
+            assertEquals(4, gapBelowLastRow(visible.inset(0, 0, 0, 30)))
+        }
+    }
+
     @Test fun `toolbar spans available width while key rows follow width settings`() {
         val keyboard = KeyboardView(RuntimeEnvironment.getApplication(), KeyboardController({ null }, {}, {}, {}, {}))
         for (percent in listOf(100, 70)) {
@@ -739,6 +776,17 @@ class KeyboardViewTest {
         val disabled = buttons(keyboard).first { it.id == R.id.key_comma } as HintKeyButton
         assertNull(disabled.secondaryLabel)
         assertFalse(disabled.isLongClickable)
+    }
+
+    @Test fun `rawKeyTarget omits slide-delete gesture hint from delete key description`() {
+        val context = RuntimeEnvironment.getApplication()
+        val keyboard = KeyboardView(context, KeyboardController({ null }, {}, {}, {}, {}))
+        keyboard.bind(EditorProfile(), KeyboardSettings(deleteGesture = true))
+        assertEquals(context.getString(R.string.key_delete_gestures),
+            buttons(keyboard).first { it.id == R.id.key_delete }.contentDescription)
+        keyboard.bind(EditorProfile(rawKeyTarget = true, standardText = false), KeyboardSettings(deleteGesture = true))
+        assertEquals(context.getString(R.string.key_delete),
+            buttons(keyboard).first { it.id == R.id.key_delete }.contentDescription)
     }
 }
 

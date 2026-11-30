@@ -2,13 +2,33 @@ package io.github.minjj.keyboard.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Insets
 import android.graphics.Paint
+import android.os.Build
 import android.view.View
+import android.view.WindowInsets
 import android.widget.FrameLayout
 
 /** Overlays follow the measured keyboard, including while its child is hidden for clipboard. */
 class KeyboardFrame(context: Context) : FrameLayout(context) {
     private val marginPaint = Paint()
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        requestApplyInsets()
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        if (Build.VERSION.SDK_INT < 30) return super.onApplyWindowInsets(insets)
+        val navigationBars = WindowInsets.Type.navigationBars()
+        val visible = insets.getInsets(navigationBars)
+        // Use the space still reported to the IME content when bar visibility lags an app switch.
+        val bottom = insets.getInsetsIgnoringVisibility(navigationBars).bottom
+        if (bottom <= visible.bottom) return super.onApplyWindowInsets(insets)
+        return super.onApplyWindowInsets(WindowInsets.Builder(insets)
+            .setInsets(navigationBars, Insets.of(visible.left, visible.top, visible.right, bottom))
+            .build())
+    }
 
     override fun dispatchDraw(canvas: Canvas) {
         val keyboard = getChildAt(0) as? KeyboardView

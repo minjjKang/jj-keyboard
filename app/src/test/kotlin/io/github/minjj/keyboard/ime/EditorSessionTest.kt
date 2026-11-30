@@ -4,9 +4,13 @@ import android.content.Context
 import android.text.Editable
 import android.text.Selection
 import android.text.SpannableStringBuilder
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedText
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.SurroundingText
 import io.github.minjj.keyboard.hangul.Dubeolsik
 import io.github.minjj.keyboard.touch.WordCandidate
 import org.junit.Assert.*
@@ -360,5 +364,112 @@ class EditorSessionTest {
         assertEquals(1, Selection.getSelectionEnd(editor.buffer))
         session.deleteForward()
         assertEquals("ab", editor.buffer.toString())
+    }
+
+    private class RawKeyEditor : BaseInputConnection(View(RuntimeEnvironment.getApplication()), false) {
+        val keys = mutableListOf<KeyEvent>()
+        val committed = mutableListOf<String>()
+        var composingCalls = 0
+        var actionCalls = 0
+        var failSendKey = false
+        override fun getTextBeforeCursor(length: Int, flags: Int): CharSequence? = null
+        override fun getTextAfterCursor(length: Int, flags: Int): CharSequence? = null
+        override fun getSelectedText(flags: Int): CharSequence? = null
+        override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? = null
+        override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = null
+        override fun finishComposingText(): Boolean = false
+        override fun performEditorAction(editorAction: Int): Boolean { actionCalls++; return false }
+        override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean { composingCalls++; return false }
+        override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+            committed += text.toString()
+            return true
+        }
+        override fun sendKeyEvent(event: KeyEvent): Boolean {
+            if (failSendKey) return false
+            keys += event
+            return true
+        }
+    }
+
+    @Test fun `TYPE_NULL raw key targets dispatch KeyEvents for editing navigation and language toggle`() {
+        val editor = RawKeyEditor()
+        val profile = EditorProfile.from(EditorInfo().apply {
+            inputType = android.text.InputType.TYPE_NULL
+            imeOptions = EditorInfo.IME_ACTION_SEND
+        })
+        val session = EditorSession(editor, profile).apply { startCursor(-1) }
+
+        session.backspace()
+        session.deleteForward()
+        session.moveCursor(-1)
+        session.moveCursor(1)
+        session.moveCursor(-1, extendSelection = true)
+        session.enter()
+        session.space(periodShortcut = true, now = 100)
+        session.space(periodShortcut = true, now = 200)
+        assertTrue(session.toggleLanguage())
+        assertEquals(0, session.slideDelete(-1))
+
+        val expected = listOf(
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_DEL,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_DEL,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_FORWARD_DEL,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_FORWARD_DEL,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_SHIFT_LEFT,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_SHIFT_LEFT,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_ENTER,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_ENTER,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_SPACE,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_SPACE,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_SPACE,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_SPACE,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_ALT_RIGHT,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_ALT_RIGHT,
+        )
+        assertEquals(expected, editor.keys.map { it.action to it.keyCode })
+        val altDown = editor.keys[editor.keys.lastIndex - 1]
+        assertEquals(KeyEvent.META_ALT_ON or KeyEvent.META_ALT_RIGHT_ON, altDown.metaState)
+        assertEquals(0, editor.keys.last().metaState)
+        assertTrue(editor.keys.all {
+            it.flags and (KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE) ==
+                (KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE)
+        })
+        assertEquals(0, editor.actionCalls)
+        assertEquals(0, editor.composingCalls)
+        assertTrue(editor.committed.isEmpty())
+    }
+
+    @Test fun `TYPE_NULL sends KeyEvents for ASCII and jamo and falls back to commitText for symbols and pastes`() {
+        val editor = RawKeyEditor()
+        val session = EditorSession(editor, EditorProfile(rawKeyTarget = true, standardText = false))
+
+        assertTrue(session.text("a"))
+        assertTrue(session.jamo('ㄱ'))
+        assertTrue(session.jamo('ㅘ'))
+        assertTrue(session.text("•"))
+        assertTrue(session.text("hello"))
+
+        assertEquals(listOf(
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_A,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_A,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_R,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_R,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_H,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_H,
+            KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_K,
+            KeyEvent.ACTION_UP to KeyEvent.KEYCODE_K,
+        ), editor.keys.map { it.action to it.keyCode })
+        assertEquals(listOf("•", "hello"), editor.committed)
+        assertEquals(0, editor.composingCalls)
+
+        editor.failSendKey = true
+        session.backspace()
+        assertFalse(session.activeForTouch)
     }
 }

@@ -209,6 +209,7 @@ class MinjjImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        inputRoot?.requestApplyInsets()
         keyboard?.spatialStats = spatial
         keyboard?.touchDiagnostics = typingDiagnostic?.takeIf {
             info.packageName == packageName && info.privateImeOptions == it.marker

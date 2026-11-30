@@ -336,7 +336,7 @@ internal class TouchRouter(
 
     private fun keyAt(x: Float, y: Float) = geometry.keyAt(x, y, allowKeyGaps = !profile().password)
 
-    private fun deleteGestureEnabled() = settings().deleteGesture && !profile().password
+    private fun deleteGestureEnabled() = settings().deleteGesture && !profile().password && !profile().rawKeyTarget
 
     private fun deleteGestureStep() = dp(settings().deleteGestureStepDp
         .coerceIn(MIN_DELETE_GESTURE_STEP_DP, MAX_DELETE_GESTURE_STEP_DP)).coerceAtLeast(1)

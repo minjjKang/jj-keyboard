@@ -67,4 +67,24 @@ class EditorProfileTest {
         assertEquals(EditorInfo.IME_ACTION_NONE, p.action)
         assertNull(p.customActionLabel); assertNull(p.customActionId)
     }
+
+    @Test fun `TYPE_NULL produces rawKeyTarget with no enter action`() {
+        val info = EditorInfo().apply {
+            inputType = InputType.TYPE_NULL
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            actionLabel = "Custom"; actionId = 42
+        }
+        val raw = EditorProfile.from(info)
+        assertTrue(raw.rawKeyTarget)
+        assertEquals(InputLayout.TEXT, raw.layout)
+        assertFalse(raw.standardText)
+        assertFalse(raw.allowsSpatialModel)
+        assertEquals(EditorInfo.IME_ACTION_NONE, raw.action)
+        assertNull(raw.customActionLabel); assertNull(raw.customActionId)
+
+        for (type in listOf(InputType.TYPE_CLASS_TEXT, InputType.TYPE_CLASS_NUMBER,
+            InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME)) {
+            assertFalse(profile(type).rawKeyTarget)
+        }
+    }
 }

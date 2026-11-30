@@ -18,6 +18,8 @@ object Dubeolsik {
             'ㅢ' to "ml", 'ㄳ' to "rt", 'ㄵ' to "sw", 'ㄶ' to "sg", 'ㄺ' to "fr", 'ㄻ' to "fa",
             'ㄼ' to "fq", 'ㄽ' to "ft", 'ㄾ' to "fx", 'ㄿ' to "fv", 'ㅀ' to "fg", 'ㅄ' to "qt")
 
+    fun keysForJamo(jamo: Char): String? = keyByJamo[jamo]
+
     fun keysFor(word: String): String? = buildString {
         for (syllable in word) {
             val parts = HangulSyllable.decompose(syllable) ?: return null

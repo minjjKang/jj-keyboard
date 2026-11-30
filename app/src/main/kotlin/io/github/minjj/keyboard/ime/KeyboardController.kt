@@ -161,7 +161,7 @@ class KeyboardController(
                 KeyCommand.CHARACTER -> {
                     val uppercase = (heldShiftForKey ?: shiftHeld) || shift != ShiftState.OFF
                     if (key.letter && (contextualTouch || suggestWords)) editor?.prepareWordContext(korean)
-                    val accepted = if (key.letter && korean && symbolsPage == 0) {
+                    val accepted = if (key.letter && korean && symbolsPage == 0 && editor?.profile?.rawKeyTarget != true) {
                         Dubeolsik.map(key.value.single(), uppercase)?.let { editor?.jamo(it) } == true
                     } else {
                         val output = if (key.letter && uppercase) key.value.uppercase() else key.value
@@ -192,7 +192,9 @@ class KeyboardController(
                 KeyCommand.ENTER -> { editor?.enter(); refreshAutoCaps() }
                 KeyCommand.SHIFT -> { tapShift(SystemClock.uptimeMillis()); return null }
                 KeyCommand.LANGUAGE -> {
-                    editor?.finishComposition(); korean = !korean; symbolsPage = 0; shift = ShiftState.OFF; autoShift = false
+                    editor?.finishComposition()
+                    if (practice == null && editor?.profile?.rawKeyTarget == true) editor.toggleLanguage()
+                    korean = !korean; symbolsPage = 0; shift = ShiftState.OFF; autoShift = false
                     if (practice == null) languageChanged(korean) else { practice.inputKorean = korean; practice.changed() }
                     refreshAutoCaps()
                 }
@@ -271,9 +273,12 @@ class KeyboardController(
         interaction()
         session()?.discardTouchTraining()
         session()?.clearWordContext()
-        val accepted = if (value.length == 1 && value.single() in io.github.minjj.keyboard.hangul.HangulSyllable.INITIALS + io.github.minjj.keyboard.hangul.HangulSyllable.VOWELS) {
-            session()?.jamo(value.single())
-        } else session()?.text(value)
+        val editor = session()
+        val accepted = if (editor?.profile?.rawKeyTarget == true && value.length == 1) {
+            Dubeolsik.keysForJamo(value.single())?.let { editor.rawKeys(it) } ?: editor.text(value)
+        } else if (value.length == 1 && value.single() in io.github.minjj.keyboard.hangul.HangulSyllable.INITIALS + io.github.minjj.keyboard.hangul.HangulSyllable.VOWELS) {
+            editor?.jamo(value.single())
+        } else editor?.text(value)
         if (shiftHeld) heldShiftUsed = true
         if (shift == ShiftState.ONCE) { shift = ShiftState.OFF; autoShift = false }
         refreshAutoCaps(); changed()

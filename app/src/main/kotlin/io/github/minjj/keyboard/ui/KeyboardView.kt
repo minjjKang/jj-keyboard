@@ -109,8 +109,9 @@ class KeyboardView(context: Context, private val controller: KeyboardController)
         setBackgroundColor(surfaceColor); setPadding(dp(4), dp(3), dp(4), dp(4))
         setOnApplyWindowInsetsListener { _, insets ->
             @Suppress("DEPRECATION")
-            val bars = if (android.os.Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.systemBars())
-                else android.graphics.Insets.of(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            val bars = if (Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            } else android.graphics.Insets.of(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
             setPadding(dp(4) + bars.left, dp(3), dp(4) + bars.right, dp(4) + bars.bottom)
             insets
         }
@@ -393,7 +394,7 @@ class KeyboardView(context: Context, private val controller: KeyboardController)
             else -> null
         }
         button.contentDescription = if (key.command == KeyCommand.SPACE && button.languageArrows) context.getString(R.string.key_space_gestures)
-        else if (key.command == KeyCommand.DELETE && settings.deleteGesture && !profile.password) context.getString(R.string.key_delete_gestures)
+        else if (key.command == KeyCommand.DELETE && settings.deleteGesture && !profile.password && !profile.rawKeyTarget) context.getString(R.string.key_delete_gestures)
         else resource?.let(context::getString) ?: button.secondaryLabel?.let {
             context.getString(R.string.key_secondary_description, key.label, it)
         } ?: key.label
